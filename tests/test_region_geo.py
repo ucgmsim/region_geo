@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 import region_geo
-from region_geo.regions import DEFAULT_REGION_ENV
+from region_geo.regions import DEFAULT_REGION_ENV, REGIONS, Region
 
 CHRISTCHURCH = (172.63, -43.53)
 TASMAN_SEA = (170.0, -40.0)
@@ -50,3 +50,21 @@ def test_coastline_crs_and_bbox():
 
 def test_list_regions():
     assert "nz" in region_geo.list_regions()
+
+
+def test_in_backarc():
+    # Taupo, New Plymouth, Wellington, Napier, Christchurch
+    lons = [176.07, 174.08, 174.78, 176.91, 172.64]
+    lats = [-38.69, -39.06, -41.29, -39.49, -43.53]
+    np.testing.assert_array_equal(
+        region_geo.in_backarc(lons, lats), [True, True, False, False, False]
+    )
+    assert region_geo.get_backarc().geom_type == "Polygon"
+
+
+def test_in_backarc_missing_polygon(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setitem(
+        REGIONS, "xx", Region(key="xx", name="Nowhere", coastline_file="none.gpkg")
+    )
+    with pytest.raises(ValueError, match="no back-arc"):
+        region_geo.in_backarc([0.0], [0.0], region="xx")

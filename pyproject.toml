@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "region-geo"
 authors = [{ name = "ucgmsim" }]
-description = "Coastline geometry for a region (New Zealand by default)"
+description = "Coastline and back-arc geometry for a region (New Zealand by default)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
@@ -32,7 +32,7 @@ dev = ["ruff", "deptry", "ty", "numpydoc"]
 include = ["region_geo*"]
 
 [tool.setuptools.package-data]
-"region_geo.data" = ["*.gpkg"]
+"region_geo.data" = ["*.gpkg", "*.geojson"]
 
 [tool.ruff.lint]
 extend-select = [
