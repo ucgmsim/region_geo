@@ -1,6 +1,6 @@
 # region_geo
 
-Coastline geometry for a region. New Zealand is the default region, so calls need no region argument. More regions and layers (boundaries, basins, back-arc, subduction interfaces) can be added later without changing the API.
+Coastline and back-arc geometry for a region. New Zealand is the default region, so calls need no region argument. More regions and layers (boundaries, basins, subduction interfaces) can be added later without changing the API.
 
 Replaces `nzgeom` in NZGMDB.
 
@@ -32,7 +32,13 @@ coast = region_geo.get_coastline(include_outlying=True, crs="EPSG:2193")
 
 # Land as one shapely geometry
 land = region_geo.get_land()
+
+# Which points (e.g. sites) are inside the back-arc, and the polygon itself
+backarc = region_geo.in_backarc(df["lon"], df["lat"])
+polygon = region_geo.get_backarc()
 ```
+
+A region without a back-arc polygon raises `ValueError`.
 
 Pick another region with `region="xx"`, or set `REGION_GEO_REGION=xx` for the whole process.
 
@@ -57,6 +63,7 @@ Same result on 5000 random points across NZ, about twice as fast. The merged lan
 | Region | File | Source |
 | --- | --- | --- |
 | nz | `region_geo/data/nz_coastline.gpkg` | LINZ NZ Coastlines and Islands Polygons (Topo 1:50k), layer 51153, CC BY 4.0 |
+| nz | `region_geo/data/nz_backarc.geojson` | Back-arc polygon of the 2022 NZ NSHM (Lee et al. 2024), a site-location test expected to change in the next NSHM revision |
 
 Coastline files are GeoPackages in EPSG:4326 with columns `name`, `group`, `outlying`. Rebuild the NZ file with:
 
@@ -68,4 +75,5 @@ python scripts/build_nz_coastline.py nz-coastlines-and-islands-polygons-topo-150
 ## Adding a region
 
 1. Write `region_geo/data/<key>_coastline.gpkg` with the standard columns
-2. Add a `Region` to `REGIONS` in `region_geo/regions.py`
+2. Optionally write `region_geo/data/<key>_backarc.geojson`, a GeoJSON polygon in EPSG:4326
+3. Add a `Region` to `REGIONS` in `region_geo/regions.py`

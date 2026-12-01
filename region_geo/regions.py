@@ -23,11 +23,14 @@ class Region:
         Full name of the region
     coastline_file : str
         Coastline file in region_geo/data, with columns name, group, outlying
+    backarc_file : str, optional
+        GeoJSON back-arc polygon in region_geo/data, by default None (no back-arc)
     """
 
     key: str
     name: str
     coastline_file: str
+    backarc_file: str | None = None
 
     @property
     def coastline_path(self) -> Path:
@@ -41,9 +44,33 @@ class Region:
         """
         return Path(str(files("region_geo.data").joinpath(self.coastline_file)))
 
+    @property
+    def backarc_path(self) -> Path:
+        """
+        Path to the back-arc file.
+
+        Returns
+        -------
+        Path
+            Path to the packaged back-arc file
+
+        Raises
+        ------
+        ValueError
+            If the region has no back-arc polygon
+        """
+        if self.backarc_file is None:
+            raise ValueError(f"Region '{self.key}' has no back-arc polygon")
+        return Path(str(files("region_geo.data").joinpath(self.backarc_file)))
+
 
 REGIONS = {
-    "nz": Region(key="nz", name="New Zealand", coastline_file="nz_coastline.gpkg"),
+    "nz": Region(
+        key="nz",
+        name="New Zealand",
+        coastline_file="nz_coastline.gpkg",
+        backarc_file="nz_backarc.geojson",
+    ),
 }
 
 
