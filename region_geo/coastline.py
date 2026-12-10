@@ -88,7 +88,12 @@ def _land(region: Region, include_outlying: bool) -> BaseGeometry:
     BaseGeometry
         Union of all land polygons in EPSG:4326, prepared for fast point tests
     """
-    land = get_coastline(region.key, include_outlying).geometry.union_all()
+    # Not get_coastline(region.key): the cache key is this region, and its key
+    # may be registered to another region
+    coastline = _read_coastline(region)
+    if not include_outlying:
+        coastline = coastline[~coastline["outlying"].astype(bool)]
+    land = coastline.geometry.union_all()
     shapely.prepare(land)
     return land
 

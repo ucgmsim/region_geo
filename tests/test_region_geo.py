@@ -161,6 +161,9 @@ def test_register_region_default_env(
 def test_register_region_existing_key(registry: None, tmp_path: Path):
     coastline_ffp = write_coastline(tmp_path / "nz_coastline.gpkg")
     nz = Region(key="nz", name="Not New Zealand", coastline_file=coastline_ffp)
+    # Fill the caches from the packaged region, whatever order the tests run in
+    assert not region_geo.points_on_land([10.5], [10.5], region="nz")[0]
+    assert region_geo.get_backarc("nz") is not None
     with pytest.raises(ValueError, match="already exists"):
         region_geo.register_region(nz)
     assert region_geo.get_region("nz").name == "New Zealand"
