@@ -15,7 +15,7 @@ app = typer.Typer(pretty_exceptions_enable=False)
 
 # Natural Earth's land has a fictitious 1 km island at (0, 0), a common
 # placeholder for missing coordinates, so it is left out
-DROP_FEATURE_CLASSES = ("Null island",)
+NULL_ISLAND = "Null island"
 
 OUTPUT_FFP = get_region("global").coastline_path
 
@@ -35,21 +35,26 @@ def build_coastline(land_ffp: Path, minor_islands_ffp: Path) -> gpd.GeoDataFrame
     -------
     gpd.GeoDataFrame
         One polygon per row with columns name, group in EPSG:4326. Natural Earth
-        has no island names, so name is empty, and group is the Natural Earth
-        feature class. There is no outlying column: no island is left out.
-        Null Island is dropped.
+        has no island names, so name is empty, and group is the layer the
+        polygon came from ("Land" or "Minor island"). There is no outlying
+        column: no island is left out. Null Island is dropped.
     """
-    parts = [gpd.read_file(ffp).to_crs(LATLON) for ffp in (land_ffp, minor_islands_ffp)]
-    parts = [part[~part["featurecla"].isin(DROP_FEATURE_CLASSES)] for part in parts]
+    land = gpd.read_file(land_ffp).to_crs(LATLON)
+    land = land[land["featurecla"] != NULL_ISLAND]
+    minor_islands = gpd.read_file(minor_islands_ffp).to_crs(LATLON)
     # Split the continent-sized multipolygons so that a bbox clip reads less
-    polygons, index = shapely.get_parts(
-        np.concatenate([part.geometry.to_numpy() for part in parts]), return_index=True
-    )
-    groups = np.concatenate([part["featurecla"].to_numpy() for part in parts])
+    land_polygons = shapely.get_parts(land.geometry.to_numpy())
+    minor_island_polygons = shapely.get_parts(minor_islands.geometry.to_numpy())
+    polygons = np.concatenate([land_polygons, minor_island_polygons])
+    # The group is the layer and not featurecla, which is null for one land
+    # feature (2773 islands in version 5.1.1)
     gdf = gpd.GeoDataFrame(
         {
             "name": np.full(len(polygons), ""),
-            "group": groups[index],
+            "group": np.repeat(
+                ["Land", "Minor island"],
+                [len(land_polygons), len(minor_island_polygons)],
+            ),
             "geometry": polygons,
         }
     )
@@ -62,7 +67,7 @@ def build_global_coastline(
     land_ffp: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     minor_islands_ffp: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     output_ffp: Annotated[Path, typer.Option(dir_okay=False)] = OUTPUT_FFP,
-):
+) -> None:
     """
     Build the global coastline file.
 

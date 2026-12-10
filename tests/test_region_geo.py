@@ -220,6 +220,11 @@ def test_global_points_on_land():
     )
 
 
+def test_global_groups():
+    groups = region_geo.get_coastline("global")["group"]
+    assert set(groups) == {"Land", "Minor island"}
+
+
 def test_global_has_no_backarc():
     assert region_geo.get_backarc("global") is None
     assert not region_geo.in_backarc(*PARIS, region="global")
