@@ -42,6 +42,8 @@ For a region without a back-arc polygon, `in_backarc` is all False and `get_back
 
 Pick another region with `region="xx"`, or set `REGION_GEO_REGION=xx` for the whole process. An unknown key raises `KeyError`.
 
+`include_outlying` adds islands left out by default. For NZ these are the Chatham and Kermadec Islands, which sit across 180 degrees.
+
 Longitudes are -180 to 180. They are not wrapped, so a point at 190 is never on land.
 
 ### Anywhere else: the `global` region
@@ -53,8 +55,6 @@ on_land = region_geo.points_on_land(df["lon"], df["lat"], region="global")
 ```
 
 It is much coarser than a national coastline (1:10m, so small islands can be missing or misplaced), it has no back-arc, and no island is outlying. Natural Earth warns that its coastline in southern Chile is unreliable.
-
-`include_outlying` adds islands left out by default. For NZ these are the Chatham and Kermadec Islands, which sit across 180 degrees.
 
 ### Replacing nzgeom
 
