@@ -89,6 +89,13 @@ REGIONS = {
         coastline_file="nz_coastline.gpkg",
         backarc_file="nz_backarc.geojson",
     ),
+    # Fallback for any place without its own region. Never the default region:
+    # ask for it with region="global".
+    "global": Region(
+        key="global",
+        name="World (Natural Earth 1:10m)",
+        coastline_file="global_coastline.gpkg",
+    ),
 }
 
 

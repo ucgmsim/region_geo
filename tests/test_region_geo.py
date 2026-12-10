@@ -12,6 +12,8 @@ from region_geo.regions import DEFAULT_REGION_ENV, REGIONS, Region
 CHRISTCHURCH = (172.63, -43.53)
 TASMAN_SEA = (170.0, -40.0)
 CHATHAM = (-176.507, -43.912)
+PARIS = (2.35, 48.85)
+BAY_OF_BISCAY = (-5.0, 45.0)
 
 # A 2 x 2 degree island with a 1 x 1 degree outlying island to its east, and a
 # back-arc over the western half of the main island
@@ -86,7 +88,7 @@ def test_coastline_crs_and_bbox():
 
 
 def test_list_regions():
-    assert "nz" in region_geo.list_regions()
+    assert {"nz", "global"} <= set(region_geo.list_regions())
 
 
 def test_in_backarc():
@@ -208,3 +210,16 @@ def test_coastline_without_outlying_column(registry: None, tmp_path: Path):
         region_geo.points_on_land([10.5, 20.5], [10.5, 10.5], region="xx"),
         [True, True],
     )
+
+
+def test_global_points_on_land():
+    # (0, 0) is Natural Earth's Null Island, which the build leaves out
+    lons, lats = zip(PARIS, BAY_OF_BISCAY, (0.0, 0.0))
+    np.testing.assert_array_equal(
+        region_geo.points_on_land(lons, lats, region="global"), [True, False, False]
+    )
+
+
+def test_global_has_no_backarc():
+    assert region_geo.get_backarc("global") is None
+    assert not region_geo.in_backarc(*PARIS, region="global")
