@@ -8,28 +8,32 @@ import numpy.typing as npt
 import shapely
 from shapely.geometry.base import BaseGeometry
 
-from region_geo.regions import get_region
+from region_geo.regions import Region, get_region
 
 # WGS84 latitude / longitude, the CRS of the stored coastline files
 LATLON = "EPSG:4326"
 
 
 @lru_cache(maxsize=8)
-def _read_coastline(region_key: str) -> gpd.GeoDataFrame:
+def _read_coastline(region: Region) -> gpd.GeoDataFrame:
     """
     Read a coastline file once per process.
 
     Parameters
     ----------
-    region_key : str
-        Region key
+    region : Region
+        Region definition (the cache key, so a replaced region is read again)
 
     Returns
     -------
     gpd.GeoDataFrame
-        Coastline polygons in EPSG:4326
+        Coastline polygons in EPSG:4326, with outlying False where the file has
+        no outlying column
     """
-    return gpd.read_file(get_region(region_key).coastline_path).to_crs(LATLON)
+    gdf = gpd.read_file(region.coastline_path).to_crs(LATLON)
+    if "outlying" not in gdf.columns:
+        gdf["outlying"] = False
+    return gdf
 
 
 def get_coastline(
@@ -56,9 +60,10 @@ def get_coastline(
     Returns
     -------
     gpd.GeoDataFrame
-        Land polygons with columns name, group, outlying
+        Land polygons with the file's columns, and outlying (False where the
+        file has none)
     """
-    gdf = _read_coastline(get_region(region).key).copy()
+    gdf = _read_coastline(get_region(region)).copy()
     if not include_outlying:
         gdf = gdf[~gdf["outlying"].astype(bool)]
     if bbox is not None:
@@ -67,14 +72,14 @@ def get_coastline(
 
 
 @lru_cache(maxsize=8)
-def _land(region_key: str, include_outlying: bool) -> BaseGeometry:
+def _land(region: Region, include_outlying: bool) -> BaseGeometry:
     """
     Merge the coastline polygons of a region once per process.
 
     Parameters
     ----------
-    region_key : str
-        Region key
+    region : Region
+        Region definition
     include_outlying : bool
         Include outlying islands
 
@@ -83,7 +88,7 @@ def _land(region_key: str, include_outlying: bool) -> BaseGeometry:
     BaseGeometry
         Union of all land polygons in EPSG:4326, prepared for fast point tests
     """
-    land = get_coastline(region_key, include_outlying).geometry.union_all()
+    land = get_coastline(region.key, include_outlying).geometry.union_all()
     shapely.prepare(land)
     return land
 
@@ -104,7 +109,7 @@ def get_land(region: str | None = None, include_outlying: bool = False) -> BaseG
     BaseGeometry
         Union of all land polygons in EPSG:4326 (do not modify, it is cached)
     """
-    return _land(get_region(region).key, include_outlying)
+    return _land(get_region(region), include_outlying)
 
 
 def points_on_land(
@@ -119,7 +124,7 @@ def points_on_land(
     Parameters
     ----------
     lons : npt.ArrayLike
-        Longitudes of the points
+        Longitudes of the points, in -180 to 180 (not wrapped)
     lats : npt.ArrayLike
         Latitudes of the points
     region : str, optional
