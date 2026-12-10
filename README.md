@@ -1,6 +1,6 @@
 # region_geo
 
-Coastline and back-arc geometry for a region. New Zealand is the default region, so calls need no region argument. More regions and layers (boundaries, basins, subduction interfaces) can be added later without changing the API.
+Coastline and back-arc geometry for a region. New Zealand is the default region, so calls need no region argument. A coarse `global` coastline covers everywhere else, and you can register your own region at run time. More regions and layers (boundaries, basins, subduction interfaces) can be added later without changing the API.
 
 Replaces `nzgeom` in NZGMDB.
 
@@ -38,9 +38,21 @@ backarc = region_geo.in_backarc(df["lon"], df["lat"])
 polygon = region_geo.get_backarc()
 ```
 
-A region without a back-arc polygon raises `ValueError`.
+For a region without a back-arc polygon, `in_backarc` is all False and `get_backarc` returns `None`.
 
-Pick another region with `region="xx"`, or set `REGION_GEO_REGION=xx` for the whole process.
+Pick another region with `region="xx"`, or set `REGION_GEO_REGION=xx` for the whole process. An unknown key raises `KeyError`.
+
+Longitudes are -180 to 180. They are not wrapped, so a point at 190 is never on land.
+
+### Anywhere else: the `global` region
+
+`region="global"` is a coastline for the whole world, for places that have no region of their own. It is never used unless asked for: the default stays `nz`, and an unknown key raises rather than falling back to it.
+
+```python
+on_land = region_geo.points_on_land(df["lon"], df["lat"], region="global")
+```
+
+It is much coarser than a national coastline (1:10m, so small islands can be missing or misplaced), it has no back-arc, and no island is outlying. Natural Earth warns that its coastline in southern Chile is unreliable.
 
 `include_outlying` adds islands left out by default. For NZ these are the Chatham and Kermadec Islands, which sit across 180 degrees.
 
@@ -64,16 +76,50 @@ Same result on 5000 random points across NZ, about twice as fast. The merged lan
 | --- | --- | --- |
 | nz | `region_geo/data/nz_coastline.gpkg` | LINZ NZ Coastlines and Islands Polygons (Topo 1:50k), layer 51153, CC BY 4.0 |
 | nz | `region_geo/data/nz_backarc.geojson` | Back-arc polygon of the 2022 NZ NSHM (Lee et al. 2024), a site-location test expected to change in the next NSHM revision |
+| global | `region_geo/data/global_coastline.gpkg` | [Natural Earth](https://www.naturalearthdata.com/downloads/10m-physical-vectors/) 1:10m Land (version 5.1.1) and Minor Islands (version 4.1.0), public domain. Null Island at (0, 0) is left out |
 
-Coastline files are GeoPackages in EPSG:4326 with columns `name`, `group`, `outlying`. Rebuild the NZ file with:
+Coastline files are GeoPackages in EPSG:4326 with columns `name`, `group` and optionally `outlying` (False when absent). Rebuild the NZ file with:
 
 ```
 uv sync --extra scripts
 python scripts/build_nz_coastline.py nz-coastlines-and-islands-polygons-topo-150k.gpkg
 ```
 
+Rebuild the global file from `ne_10m_land.zip` and `ne_10m_minor_islands.zip` (from the Natural Earth page above) with:
+
+```
+python scripts/build_global_coastline.py ne_10m_land.zip ne_10m_minor_islands.zip
+```
+
 ## Adding a region
 
-1. Write `region_geo/data/<key>_coastline.gpkg` with the standard columns
+A coastline file is any file `geopandas` can read (it is projected to EPSG:4326), with columns `name`, `group` and optionally `outlying`. A back-arc file is optional: one GeoJSON geometry in EPSG:4326.
+
+### At run time, without changing this package
+
+Register a `Region` whose files are absolute paths, then use its key like a built-in one:
+
+```python
+from pathlib import Path
+
+import region_geo
+
+region_geo.register_region(
+    region_geo.Region(
+        key="xx",
+        name="Somewhere",
+        coastline_file=Path("/data/xx_coastline.gpkg").resolve(),
+        backarc_file=None,  # or the path to a GeoJSON polygon
+    )
+)
+region_geo.points_on_land(lons, lats, region="xx")
+```
+
+Keys are lowercase and share one namespace with the built-in regions. Registering a key that exists (built-in or registered) raises `ValueError` unless you pass `replace=True`. Missing files raise `FileNotFoundError` at registration. A relative file name is looked up in `region_geo/data`, so files elsewhere must be absolute paths. The registration lasts for the process, so `REGION_GEO_REGION` can name the key once it is registered.
+
+### In this package
+
+1. Write `region_geo/data/<key>_coastline.gpkg` with the standard columns, from a build script in `scripts/`
 2. Optionally write `region_geo/data/<key>_backarc.geojson`, a GeoJSON polygon in EPSG:4326
-3. Add a `Region` to `REGIONS` in `region_geo/regions.py`
+3. Add a `Region` to `REGIONS` in `region_geo/regions.py`, with file names relative to `region_geo/data`
+4. Record the source and licence under Data
