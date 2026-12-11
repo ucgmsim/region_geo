@@ -16,30 +16,34 @@ import numpy.typing as npt
 import shapely
 from shapely.geometry.base import BaseGeometry
 
-from region_geo.regions import get_region
+from region_geo.regions import Region, get_region
 
 
 @lru_cache(maxsize=8)
-def _backarc(region_key: str) -> BaseGeometry:
+def _backarc(region: Region) -> BaseGeometry | None:
     """
     Read the back-arc polygon of a region once per process.
 
     Parameters
     ----------
-    region_key : str
-        Region key
+    region : Region
+        Region definition (the cache key, so a replaced region is read again)
 
     Returns
     -------
-    BaseGeometry
-        Back-arc polygon in EPSG:4326, prepared for fast point tests
+    BaseGeometry or None
+        Back-arc polygon in EPSG:4326, prepared for fast point tests, or None if
+        the region has no back-arc
     """
-    backarc = shapely.from_geojson(get_region(region_key).backarc_path.read_text())
+    backarc_path = region.backarc_path
+    if backarc_path is None:
+        return None
+    backarc = shapely.from_geojson(backarc_path.read_text())
     shapely.prepare(backarc)
     return backarc
 
 
-def get_backarc(region: str | None = None) -> BaseGeometry:
+def get_backarc(region: str | None = None) -> BaseGeometry | None:
     """
     Get the back-arc polygon of a region.
 
@@ -50,10 +54,11 @@ def get_backarc(region: str | None = None) -> BaseGeometry:
 
     Returns
     -------
-    BaseGeometry
-        Back-arc polygon in EPSG:4326 (do not modify, it is cached)
+    BaseGeometry or None
+        Back-arc polygon in EPSG:4326 (do not modify, it is cached), or None if
+        the region has no back-arc
     """
-    return _backarc(get_region(region).key)
+    return _backarc(get_region(region))
 
 
 def in_backarc(
@@ -65,7 +70,7 @@ def in_backarc(
     Parameters
     ----------
     lons : npt.ArrayLike
-        Longitudes of the points
+        Longitudes of the points, in -180 to 180 (not wrapped)
     lats : npt.ArrayLike
         Latitudes of the points
     region : str, optional
@@ -74,7 +79,11 @@ def in_backarc(
     Returns
     -------
     np.ndarray
-        Boolean array, True where the point is inside the back-arc
+        Boolean array, True where the point is inside the back-arc. All False if
+        the region has no back-arc.
     """
+    lons, lats = np.asarray(lons), np.asarray(lats)
     backarc = get_backarc(region)
-    return shapely.contains_xy(backarc, np.asarray(lons), np.asarray(lats))
+    if backarc is None:
+        return np.zeros(np.broadcast_shapes(lons.shape, lats.shape), dtype=bool)
+    return shapely.contains_xy(backarc, lons, lats)

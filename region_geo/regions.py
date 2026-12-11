@@ -10,10 +10,33 @@ DEFAULT_REGION_ENV = "REGION_GEO_REGION"
 FALLBACK_REGION = "nz"
 
 
+def _data_path(file: str | Path) -> Path:
+    """
+    Resolve a region data file.
+
+    Parameters
+    ----------
+    file : str | Path
+        Absolute path, or a file name in region_geo/data
+
+    Returns
+    -------
+    Path
+        Path to the file
+    """
+    if Path(file).is_absolute():
+        return Path(file)
+    return Path(str(files("region_geo.data").joinpath(str(file))))
+
+
 @dataclass(frozen=True)
 class Region:
     """
     A region (usually a country) and its geometry files.
+
+    A relative file is looked up in region_geo/data, and an absolute path is used
+    as given, so a region registered with `register_region` can keep its files
+    anywhere on disk.
 
     Attributes
     ----------
@@ -21,16 +44,16 @@ class Region:
         Short lowercase identifier, e.g. "nz"
     name : str
         Full name of the region
-    coastline_file : str
-        Coastline file in region_geo/data, with columns name, group, outlying
-    backarc_file : str, optional
-        GeoJSON back-arc polygon in region_geo/data, by default None (no back-arc)
+    coastline_file : str | Path
+        Coastline file, with columns name, group and optionally outlying
+    backarc_file : str | Path, optional
+        GeoJSON back-arc polygon, by default None (no back-arc)
     """
 
     key: str
     name: str
-    coastline_file: str
-    backarc_file: str | None = None
+    coastline_file: str | Path
+    backarc_file: str | Path | None = None
 
     @property
     def coastline_path(self) -> Path:
@@ -40,28 +63,23 @@ class Region:
         Returns
         -------
         Path
-            Path to the packaged coastline file
+            Path to the coastline file
         """
-        return Path(str(files("region_geo.data").joinpath(self.coastline_file)))
+        return _data_path(self.coastline_file)
 
     @property
-    def backarc_path(self) -> Path:
+    def backarc_path(self) -> Path | None:
         """
         Path to the back-arc file.
 
         Returns
         -------
-        Path
-            Path to the packaged back-arc file
-
-        Raises
-        ------
-        ValueError
-            If the region has no back-arc polygon
+        Path or None
+            Path to the back-arc file, or None if the region has no back-arc
         """
         if self.backarc_file is None:
-            raise ValueError(f"Region '{self.key}' has no back-arc polygon")
-        return Path(str(files("region_geo.data").joinpath(self.backarc_file)))
+            return None
+        return _data_path(self.backarc_file)
 
 
 REGIONS = {
@@ -71,7 +89,44 @@ REGIONS = {
         coastline_file="nz_coastline.gpkg",
         backarc_file="nz_backarc.geojson",
     ),
+    # Coarse coastline for any place without its own region. Never the default
+    # region (that is FALLBACK_REGION): ask for it with region="global".
+    "global": Region(
+        key="global",
+        name="World (Natural Earth 1:10m)",
+        coastline_file="global_coastline.gpkg",
+    ),
 }
+
+
+def register_region(region: Region, replace: bool = False) -> None:
+    """
+    Register a region at run time, e.g. one whose files are outside the package.
+
+    Parameters
+    ----------
+    region : Region
+        The region definition. Use absolute paths for files outside region_geo/data.
+    replace : bool, optional
+        Replace a region with the same key, built-in or registered, by default False
+
+    Raises
+    ------
+    ValueError
+        If the key is not lowercase, or is taken and replace is False
+    FileNotFoundError
+        If the coastline or back-arc file does not exist
+    """
+    if not region.key or region.key != region.key.lower():
+        raise ValueError(f"Region key '{region.key}' must be non-empty and lowercase")
+    if region.key in REGIONS and not replace:
+        raise ValueError(
+            f"Region '{region.key}' already exists. Pass replace=True to replace it"
+        )
+    for path in (region.coastline_path, region.backarc_path):
+        if path is not None and not path.is_file():
+            raise FileNotFoundError(f"Region '{region.key}': no file {path}")
+    REGIONS[region.key] = region
 
 
 def get_default_region() -> str:
