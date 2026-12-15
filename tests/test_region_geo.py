@@ -14,6 +14,13 @@ TASMAN_SEA = (170.0, -40.0)
 CHATHAM = (-176.507, -43.912)
 PARIS = (2.35, 48.85)
 BAY_OF_BISCAY = (-5.0, 45.0)
+SANTIAGO = (-70.65, -33.45)
+MENDOZA = (-68.84, -32.89)
+CASTRO = (-73.77, -42.48)
+PUNTA_ARENAS = (-70.91, -53.16)
+GULF_OF_ANCUD = (-73.0, -42.1)
+OFF_VALPARAISO = (-72.5, -33.0)
+EASTER_ISLAND = (-109.35, -27.1)
 
 # A 2 x 2 degree island with a 1 x 1 degree outlying island to its east, and a
 # back-arc over the western half of the main island
@@ -88,7 +95,7 @@ def test_coastline_crs_and_bbox():
 
 
 def test_list_regions():
-    assert {"nz", "global"} <= set(region_geo.list_regions())
+    assert {"nz", "cl", "global"} <= set(region_geo.list_regions())
 
 
 def test_in_backarc():
@@ -231,3 +238,40 @@ def test_global_groups():
 def test_global_has_no_backarc():
     assert region_geo.get_backarc("global") is None
     assert not region_geo.in_backarc(*PARIS, region="global")
+
+
+def test_cl_points_on_land():
+    lons, lats = zip(
+        SANTIAGO, CASTRO, PUNTA_ARENAS, GULF_OF_ANCUD, OFF_VALPARAISO, EASTER_ISLAND
+    )
+    np.testing.assert_array_equal(
+        region_geo.points_on_land(lons, lats, region="cl"),
+        [True, True, True, False, False, False],
+    )
+
+
+def test_cl_has_no_coast_along_the_border():
+    assert region_geo.points_on_land(*MENDOZA, region="cl")
+    # Both sides of the Andes
+    inland = shapely.box(-69.5, -38.0, -63.5, -18.5)
+    assert shapely.covers(region_geo.get_land("cl"), inland)
+
+
+def test_cl_outlying_islands():
+    assert region_geo.points_on_land(*EASTER_ISLAND, region="cl", include_outlying=True)
+    full = region_geo.get_coastline("cl", include_outlying=True)
+    outlying = full[full["outlying"]]
+    assert {"Easter", "Robinson Crusoe", "San Felix"} <= set(outlying["name"])
+    assert outlying.bounds["maxx"].max() < full[~full["outlying"]].total_bounds[0]
+
+
+def test_cl_geometry_is_valid():
+    coast = region_geo.get_coastline("cl", include_outlying=True)
+    assert coast.geometry.is_valid.all()
+    assert set(coast.geom_type) == {"Polygon"}
+    assert set(coast["group"]) == {"Mainland", "Island", "Small island"}
+    assert (coast["group"] == "Mainland").sum() == 1
+
+
+def test_cl_has_no_backarc():
+    assert region_geo.get_backarc("cl") is None

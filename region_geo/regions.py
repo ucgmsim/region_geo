@@ -89,6 +89,13 @@ REGIONS = {
         coastline_file="nz_coastline.gpkg",
         backarc_file="nz_backarc.geojson",
     ),
+    # All the land around Chile, not its territory: cutting at the border would
+    # make a coast of the Andes
+    "cl": Region(
+        key="cl",
+        name="Chile and the land around it",
+        coastline_file="cl_coastline.gpkg",
+    ),
     # Coarse coastline for any place without its own region. Never the default
     # region (that is FALLBACK_REGION): ask for it with region="global".
     "global": Region(
